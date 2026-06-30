@@ -172,6 +172,7 @@ def _run_render(project_id: str, req: RenderRequest) -> None:
             include_captions=req.include_captions,
             show_progress_bar=req.show_progress_bar,
             show_beat_marker=req.show_beat_marker,
+            show_spectrum=req.show_spectrum,
         )
         project_store.add_export(project_id, str(out))
         project_store.update_status(

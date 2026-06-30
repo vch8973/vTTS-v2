@@ -17,6 +17,7 @@ export default function RenderControls({ analysis, onRender, disabled }) {
   const [includeCaptions, setIncludeCaptions] = useState(true);
   const [showProgress, setShowProgress] = useState(true);
   const [showBeat, setShowBeat] = useState(true);
+  const [showSpectrum, setShowSpectrum] = useState(false);
 
   const maxStart = Math.max(0, Math.floor((analysis.duration || 0) - 1));
 
@@ -37,6 +38,7 @@ export default function RenderControls({ analysis, onRender, disabled }) {
       include_captions: includeCaptions,
       show_progress_bar: showProgress,
       show_beat_marker: showBeat,
+      show_spectrum: showSpectrum,
     });
   }
 
@@ -148,6 +150,11 @@ export default function RenderControls({ analysis, onRender, disabled }) {
           <input type="checkbox" checked={showBeat}
             onChange={(e) => setShowBeat(e.target.checked)} />
           Beat marker
+        </label>
+        <label>
+          <input type="checkbox" checked={showSpectrum}
+            onChange={(e) => setShowSpectrum(e.target.checked)} />
+          Spectrum bars (vs 3D reflection)
         </label>
       </div>
 

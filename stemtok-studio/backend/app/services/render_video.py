@@ -72,6 +72,12 @@ def _ass_color(hex_rgb: str) -> str:
     return f"&H00{b}{g}{r}"
 
 
+def _rgb01(color: str) -> tuple[float, float, float]:
+    """'0xRRGGBB' (or 'RRGGBB') -> (r, g, b) floats in 0..1, for tinting."""
+    h = color.replace("0x", "").replace("#", "")
+    return int(h[0:2], 16) / 255, int(h[2:4], 16) / 255, int(h[4:6], 16) / 255
+
+
 def _ass_escape_text(text: str) -> str:
     return text.replace("\\", "\\\\").replace("{", "(").replace("}", ")").replace("\n", "\\N")
 
@@ -91,12 +97,20 @@ def build_ass(
     captions: list[dict[str, Any]],
     style: dict[str, Any],
     length: float,
+    *,
+    analysis: dict[str, Any] | None = None,
+    track_info: dict[str, Any] | None = None,
+    audio_mode: str = "original",
 ) -> Path:
-    """ASS with refined styling and smooth per-event fades (premium feel)."""
+    """ASS overlays modelled on the dominant "music-analysis" TikTok format:
+    a now-playing header (title + artist), an at-a-glance stat row
+    (BPM • KEY • ENERGY), stem-isolation reveal labels, and punchy
+    beat-synced captions — all with smooth fades."""
+    analysis = analysis or {}
+    track_info = track_info or {}
     primary = _ass_color(style["text"])
     outline = _ass_color(style["outline"])
-    accent_hex = style["accent"].replace("0x", "")
-    accent = _ass_color(accent_hex)
+    accent = _ass_color(style["accent"].replace("0x", ""))
 
     header = f"""[Script Info]
 ScriptType: v4.00+
@@ -108,9 +122,11 @@ YCbCr Matrix: TV.709
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Title,DejaVu Sans,90,{primary},{primary},{outline},&HB4000000,1,0,0,0,100,100,2,0,1,0,6,8,90,90,120,1
+Style: Title,DejaVu Sans,90,{primary},{primary},{outline},&HB4000000,1,0,0,0,100,100,2,0,1,0,6,8,90,90,80,1
+Style: Artist,DejaVu Sans,46,{accent},{accent},{outline},&HA0000000,0,1,0,0,100,100,2,0,1,0,4,8,80,80,220,1
+Style: Chip,DejaVu Sans,35,{primary},{primary},{outline},&HA0000000,1,0,0,0,100,100,1,0,1,0,3,8,50,50,300,1
+Style: Label,DejaVu Sans,46,{accent},{accent},{outline},&H96000000,1,0,0,0,100,100,2,0,1,0,4,8,40,40,600,1
 Style: Caption,DejaVu Sans,62,{primary},{primary},{outline},&HA0000000,1,0,0,0,100,100,1,0,1,0,5,2,80,80,250,1
-Style: Label,DejaVu Sans,37,{accent},{accent},{outline},&H96000000,1,0,0,0,100,100,2,0,1,0,3,8,40,40,270,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -119,22 +135,57 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     lines = [header]
     end = _fmt_ass_time(length)
 
+    # --- Now-playing header: title + (optional) artist ---
     if title:
-        # Fade in, soft glow via blur, gentle scale-up pop for a keynote feel.
         eff = "{\\fad(650,450)\\blur4\\t(0,500,\\fscx104\\fscy104)}"
         lines.append(f"Dialogue: 0,0:00:00.00,{end},Title,,0,0,0,,{eff}{_ass_escape_text(title)}")
 
-    if stems:
-        label = "   •   ".join(s.upper() for s in stems)
-        eff = "{\\fad(900,300)}"
+    mb = track_info.get("musicbrainz") or {}
+    artist = mb.get("artist") or track_info.get("artist")
+    if artist:
+        eff = "{\\fad(800,350)}"
         lines.append(
-            f"Dialogue: 0,0:00:00.00,{end},Label,,0,0,0,,{eff}STEMS   {_ass_escape_text(label)}"
+            f"Dialogue: 0,0:00:00.00,{end},Artist,,0,0,0,,{eff}{_ass_escape_text(str(artist))}"
         )
 
+    # --- Stat row (the "analysis hook"): BPM • KEY • ENERGY ---
+    chips: list[str] = []
+    bpm = analysis.get("bpm")
+    if bpm:
+        chips.append(f"{round(float(bpm))} BPM")
+    key = analysis.get("key")
+    if key and key != "unknown":
+        chips.append(str(key).upper())
+    mood = (analysis.get("descriptors") or {}).get("mood")
+    if mood:
+        chips.append(str(mood).upper())
+    if chips:
+        eff = "{\\fad(950,300)}"
+        lines.append(
+            f"Dialogue: 0,0:00:00.00,{end},Chip,,0,0,0,,{eff}"
+            + _ass_escape_text("   •   ".join(chips))
+        )
+
+    # --- Stem row: static list, OR an isolation-reveal sequence in cycle mode ---
+    if audio_mode == "cycle_stems" and stems:
+        slot = length / len(stems)
+        for i, stem in enumerate(stems):
+            s0 = _fmt_ass_time(i * slot)
+            s1 = _fmt_ass_time(min(length, (i + 1) * slot))
+            eff = "{\\fad(250,250)\\t(0,180,\\fscx112\\fscy112)\\t(180,360,\\fscx100\\fscy100)}"
+            lines.append(
+                f"Dialogue: 0,{s0},{s1},Label,,0,0,0,,{eff}●  {stem.upper()}  SOLO"
+            )
+    elif stems:
+        eff = "{\\fad(900,300)}"
+        label = "   •   ".join(s.upper() for s in stems)
+        lines.append(f"Dialogue: 0,0:00:00.00,{end},Label,,0,0,0,,{eff}{_ass_escape_text(label)}")
+
+    # --- Captions with a quick beat-synced "pop" on entry ---
     for cue in captions:
         cstart = _fmt_ass_time(cue["start"])
         cend = _fmt_ass_time(min(length, cue["end"]))
-        eff = "{\\fad(380,380)\\blur1}"
+        eff = "{\\fad(340,340)\\blur1\\t(0,150,\\fscx110\\fscy110)\\t(150,320,\\fscx100\\fscy100)}"
         lines.append(
             f"Dialogue: 0,{cstart},{cend},Caption,,0,0,0,,{eff}{_ass_escape_text(cue['text'])}"
         )
@@ -187,7 +238,8 @@ def _prepare_audio(
 
 
 def _build_filtergraph(style: dict[str, Any], length: float, bpm: float, ass_path: Path,
-                       show_progress_bar: bool, show_beat_marker: bool) -> str:
+                       show_progress_bar: bool, show_beat_marker: bool,
+                       show_spectrum: bool = False) -> str:
     grad = style["grad"]
     grad_args = ":".join(f"c{i}={c}" for i, c in enumerate(grad))
     parts: list[str] = []
@@ -211,25 +263,37 @@ def _build_filtergraph(style: dict[str, Any], length: float, bpm: float, ass_pat
         parts.append(f"[{last}]" + ",".join(grid_ops) + "[bgg]")
         last = "bgg"
 
-    # --- 2. Bloomed waveform with a perspective reflection "floor" (3D depth) ---
-    # split: crisp core, glow copy, reflection copy.
-    parts.append(
-        f"[0:a]aformat=channel_layouts=stereo,showwaves=s={WIDTH}x{WAVE_H}:"
-        f"mode=cline:rate={FPS}:colors={style['wave']},format=rgba,split=3[wsharp][wb][wr]"
-    )
-    parts.append(f"[wb]gblur=sigma={style['glow']}[wglow]")
-    # 3D reflection: flip, converge the far edge with `perspective` to fake a
-    # receding floor, dim and soften it. This is the headline 3D element.
-    parts.append(
-        f"[wr]vflip,perspective=x0=300:y0=0:x1={WIDTH-300}:y1=0:"
-        f"x2=0:y2={WAVE_H}:x3={WIDTH}:y3={WAVE_H}:interpolation=linear,"
-        f"colorchannelmixer=aa=0.30,gblur=sigma=3[refl]"
-    )
-    refl_y = WAVE_Y + WAVE_H
-    parts.append(f"[{last}][refl]overlay=0:{refl_y}:format=auto[r0]")
-    parts.append(f"[r0][wglow]overlay=0:{WAVE_Y}:format=auto[c1]")
-    parts.append(f"[c1][wsharp]overlay=0:{WAVE_Y}:format=auto[c2]")
-    last = "c2"
+    # --- 2. Bloomed waveform. With a perspective reflection "floor" for 3D depth,
+    #        or — in spectrum mode — a frequency analyzer band below it (the most
+    #        iconic music-visualizer element). ---
+    if show_spectrum:
+        # No reflection; just core + glow.
+        parts.append(
+            f"[0:a]aformat=channel_layouts=stereo,showwaves=s={WIDTH}x{WAVE_H}:"
+            f"mode=cline:rate={FPS}:colors={style['wave']},format=rgba,split=2[wsharp][wb]"
+        )
+        parts.append(f"[wb]gblur=sigma={style['glow']}[wglow]")
+        parts.append(f"[{last}][wglow]overlay=0:{WAVE_Y}:format=auto[c1]")
+        parts.append(f"[c1][wsharp]overlay=0:{WAVE_Y}:format=auto[c2]")
+        last = "c2"
+    else:
+        parts.append(
+            f"[0:a]aformat=channel_layouts=stereo,showwaves=s={WIDTH}x{WAVE_H}:"
+            f"mode=cline:rate={FPS}:colors={style['wave']},format=rgba,split=3[wsharp][wb][wr]"
+        )
+        parts.append(f"[wb]gblur=sigma={style['glow']}[wglow]")
+        # 3D reflection: flip, converge the far edge with `perspective` to fake a
+        # receding floor, dim and soften it.
+        parts.append(
+            f"[wr]vflip,perspective=x0=300:y0=0:x1={WIDTH-300}:y1=0:"
+            f"x2=0:y2={WAVE_H}:x3={WIDTH}:y3={WAVE_H}:interpolation=linear,"
+            f"colorchannelmixer=aa=0.30,gblur=sigma=3[refl]"
+        )
+        refl_y = WAVE_Y + WAVE_H
+        parts.append(f"[{last}][refl]overlay=0:{refl_y}:format=auto[r0]")
+        parts.append(f"[r0][wglow]overlay=0:{WAVE_Y}:format=auto[c1]")
+        parts.append(f"[c1][wsharp]overlay=0:{WAVE_Y}:format=auto[c2]")
+        last = "c2"
 
     # --- 3. Glowing playhead sweeping across the clip ---
     ph = style["playhead"]
@@ -259,6 +323,25 @@ def _build_filtergraph(style: dict[str, Any], length: float, bpm: float, ass_pat
         )
         parts.append(f"[obase][orb]blend=all_mode={style['orb_blend']}[c4]")
         last = "c4"
+
+    # --- 4b. Frequency spectrum analyzer band (the iconic visualizer element).
+    #         Rendered as a few chunky FFT bars, grayscaled then tinted to the
+    #         wave colour, glowed and screen-blended in (black = no-op). ---
+    if show_spectrum:
+        cr, cg, cb = _rgb01(style["wave"])
+        spec_h = 300
+        spec_y = WAVE_Y + WAVE_H + 10
+        tint = f"colorchannelmixer=rr={cr:.3f}:gg={cg:.3f}:bb={cb:.3f}"
+        parts.append(
+            f"[0:a]showfreqs=s=80x{spec_h}:mode=bar:ascale=sqrt:fscale=log:"
+            f"win_size=2048:averaging=2,format=gray,scale={WIDTH}:{spec_h}:flags=neighbor,"
+            f"pad={WIDTH}:{HEIGHT}:0:{spec_y}:color=black,format=gbrp,{tint},split=2[sp][spb]"
+        )
+        parts.append(f"[spb]gblur=sigma=14[spg]")
+        parts.append(f"[{last}]format=gbrp[sbase]")
+        parts.append(f"[sbase][spg]blend=all_mode=screen[sp1]")
+        parts.append(f"[sp1][sp]blend=all_mode=screen[c4b]")
+        last = "c4b"
 
     # --- 5. Thin premium progress bar (track + accent fill) ---
     if show_progress_bar:
@@ -299,6 +382,7 @@ def render(
     include_captions: bool = True,
     show_progress_bar: bool = True,
     show_beat_marker: bool = True,
+    show_spectrum: bool = False,
 ) -> Path:
     """Render the final MP4 and return its path under ``exports_dir``."""
     stems = stems or ["vocals", "drums", "bass", "other"]
@@ -325,10 +409,13 @@ def render(
         if include_captions
         else []
     )
-    ass_path = build_ass(project_dir / "render.ass", title, stems, captions, style, length)
+    ass_path = build_ass(
+        project_dir / "render.ass", title, stems, captions, style, length,
+        analysis=analysis, track_info=analysis.get("track_info"), audio_mode=audio_mode,
+    )
 
     filtergraph = _build_filtergraph(
-        style, length, bpm, ass_path, show_progress_bar, show_beat_marker
+        style, length, bpm, ass_path, show_progress_bar, show_beat_marker, show_spectrum
     )
 
     exports_dir.mkdir(parents=True, exist_ok=True)

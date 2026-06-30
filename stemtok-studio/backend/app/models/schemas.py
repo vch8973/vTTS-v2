@@ -68,6 +68,7 @@ class RenderRequest(BaseModel):
     include_captions: bool = True
     show_progress_bar: bool = True
     show_beat_marker: bool = True
+    show_spectrum: bool = False
 
 
 class LookupRequest(BaseModel):
