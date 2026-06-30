@@ -1,0 +1,23 @@
+# --- Core (required) ---
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20      # file uploads
+pydantic==2.10.4
+
+# --- Audio analysis (recommended) ---
+# librosa pulls in numpy/scipy/soundfile. If install is heavy on your machine
+# the app still runs with a reduced stdlib-only analysis fallback.
+librosa==0.10.2.post1
+numpy==1.26.4
+soundfile==0.12.1
+aubio==0.4.9                  # optional onset/beat helper; analysis works without it
+
+# --- Stem separation (recommended) ---
+# Demucs requires PyTorch. This is the heaviest dependency. Without it the app
+# falls back to a rough FFmpeg band-split so the pipeline stays runnable.
+# Install torch first per https://pytorch.org/get-started/locally/ (CPU or CUDA),
+# then:  pip install demucs
+demucs==4.0.1
+
+# Local AI captions (optional) need no Python package — they call a local
+# Ollama server over HTTP using the standard library. See README.
