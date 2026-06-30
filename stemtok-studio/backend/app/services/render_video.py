@@ -383,8 +383,13 @@ def render(
     show_progress_bar: bool = True,
     show_beat_marker: bool = True,
     show_spectrum: bool = False,
+    captions: list[dict[str, Any]] | None = None,
 ) -> Path:
-    """Render the final MP4 and return its path under ``exports_dir``."""
+    """Render the final MP4 and return its path under ``exports_dir``.
+
+    ``captions`` may be supplied explicitly (e.g. from the AI director); if
+    ``None`` and captions are enabled, they're generated at render time.
+    """
     stems = stems or ["vocals", "drums", "bass", "other"]
     style = STYLES.get(style_name, STYLES["dark_neon"])
 
@@ -404,11 +409,11 @@ def render(
         project_dir, original_audio, stem_paths, stems, audio_mode, start_time, length
     )
 
-    captions = (
-        captions_for_window(analysis, stems, title, start_time, length)
-        if include_captions
-        else []
-    )
+    if not include_captions:
+        captions = []
+    elif captions is None:
+        captions = captions_for_window(analysis, stems, title, start_time, length)
+    # else: use the explicit caption cues passed in (AI director).
     ass_path = build_ass(
         project_dir / "render.ass", title, stems, captions, style, length,
         analysis=analysis, track_info=analysis.get("track_info"), audio_mode=audio_mode,

@@ -14,6 +14,8 @@ from fastapi.responses import FileResponse
 
 from app import config
 from app.models.schemas import (
+    AutoPlanRequest,
+    EditPlan,
     HealthResponse,
     LookupRequest,
     ProjectCreateResponse,
@@ -23,7 +25,9 @@ from app.models.schemas import (
     RenderRequest,
     StatusResponse,
 )
+from app.services import ai_director
 from app.services import analyze as analyze_svc
+from app.services import captions as captions_svc
 from app.services import audio_extract, project_store, render_video, stem_split, web_lookup
 
 router = APIRouter(prefix="/api", tags=["projects"])
@@ -173,6 +177,7 @@ def _run_render(project_id: str, req: RenderRequest) -> None:
             show_progress_bar=req.show_progress_bar,
             show_beat_marker=req.show_beat_marker,
             show_spectrum=req.show_spectrum,
+            captions=[c.model_dump() for c in req.captions] if req.captions else None,
         )
         project_store.add_export(project_id, str(out))
         project_store.update_status(
@@ -198,6 +203,36 @@ def render_project(
     return StatusResponse(
         id=project_id, status=ProjectStatus.rendering, progress=5, message="Queued render"
     )
+
+
+@router.post("/projects/{project_id}/autoplan", response_model=EditPlan)
+def autoplan(project_id: str, req: AutoPlanRequest) -> EditPlan:
+    """AI director: produce a full edit plan from the analysis.
+
+    Uses a local Gemma model (via Ollama) when available and requested, with a
+    deterministic heuristic fallback so it always works offline and free. The
+    plan is returned for review and can be tweaked before rendering.
+    """
+    project = project_store.get_project(project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    analysis = project.get("analysis")
+    if not analysis:
+        raise HTTPException(status_code=400, detail="Run analysis first.")
+    plan = ai_director.build_plan(
+        analysis,
+        analysis.get("track_info"),
+        clip_length=req.clip_length,
+        use_ai=req.use_ai,
+    )
+    if not plan.get("title"):
+        plan["title"] = project["name"]
+    return EditPlan(**plan)
+
+
+@router.get("/ai/status")
+def ai_status() -> dict:
+    return {"available": captions_svc.ai_available(), "model": captions_svc.OLLAMA_MODEL}
 
 
 @router.post("/projects/{project_id}/lookup")

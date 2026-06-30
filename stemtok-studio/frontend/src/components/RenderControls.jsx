@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 const ALL_STEMS = ["vocals", "drums", "bass", "other"];
 const STYLES = [
@@ -7,7 +7,7 @@ const STYLES = [
   { id: "analyzer_grid", label: "Analyzer Grid" },
 ];
 
-export default function RenderControls({ analysis, onRender, disabled }) {
+export default function RenderControls({ analysis, onRender, disabled, plan }) {
   const [clipLength, setClipLength] = useState(30);
   const [style, setStyle] = useState("dark_neon");
   const [stems, setStems] = useState([...ALL_STEMS]);
@@ -18,6 +18,26 @@ export default function RenderControls({ analysis, onRender, disabled }) {
   const [showProgress, setShowProgress] = useState(true);
   const [showBeat, setShowBeat] = useState(true);
   const [showSpectrum, setShowSpectrum] = useState(false);
+  // Caption cues supplied by the AI director (cleared if the user changes the
+  // window/length so timing stays valid).
+  const [aiCaptions, setAiCaptions] = useState(null);
+
+  // When the AI director returns a plan, prefill every control from it so the
+  // user can review and tweak before rendering.
+  useEffect(() => {
+    if (!plan) return;
+    setClipLength(plan.clip_length ?? 30);
+    setStyle(plan.style ?? "dark_neon");
+    setStems(plan.stems?.length ? plan.stems : [...ALL_STEMS]);
+    setAudioMode(plan.audio_mode ?? "original");
+    setTitle(plan.title ?? "");
+    setStartTime(plan.start_time ?? 0);
+    setIncludeCaptions(plan.include_captions ?? true);
+    setShowProgress(plan.show_progress_bar ?? true);
+    setShowBeat(plan.show_beat_marker ?? true);
+    setShowSpectrum(plan.show_spectrum ?? false);
+    setAiCaptions(plan.captions?.length ? plan.captions : null);
+  }, [plan]);
 
   const maxStart = Math.max(0, Math.floor((analysis.duration || 0) - 1));
 
@@ -25,6 +45,16 @@ export default function RenderControls({ analysis, onRender, disabled }) {
     setStems((prev) =>
       prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]
     );
+  }
+
+  // Changing the window or clip length invalidates AI caption timing.
+  function setStartTimeSafe(v) {
+    setStartTime(v);
+    setAiCaptions(null);
+  }
+  function setClipLengthSafe(v) {
+    setClipLength(v);
+    setAiCaptions(null);
   }
 
   function submit() {
@@ -39,6 +69,8 @@ export default function RenderControls({ analysis, onRender, disabled }) {
       show_progress_bar: showProgress,
       show_beat_marker: showBeat,
       show_spectrum: showSpectrum,
+      // Pass AI-written, section-timed captions straight through when present.
+      captions: aiCaptions || undefined,
     });
   }
 
@@ -63,7 +95,7 @@ export default function RenderControls({ analysis, onRender, disabled }) {
             <button
               key={v}
               className={clipLength === v ? "active" : ""}
-              onClick={() => setClipLength(v)}
+              onClick={() => setClipLengthSafe(v)}
               type="button"
             >
               {v}s
@@ -79,9 +111,16 @@ export default function RenderControls({ analysis, onRender, disabled }) {
           min={0}
           max={maxStart}
           value={startTime}
-          onChange={(e) => setStartTime(Number(e.target.value))}
+          onChange={(e) => setStartTimeSafe(Number(e.target.value))}
         />
       </div>
+
+      {aiCaptions && (
+        <div className="ai-cap-note">
+          ✨ Using {aiCaptions.length} AI-written captions timed to the track's
+          sections. (Changing start/length resets to auto captions.)
+        </div>
+      )}
 
       <div className="field">
         <label>Visual style</label>

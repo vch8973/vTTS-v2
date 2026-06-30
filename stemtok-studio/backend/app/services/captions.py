@@ -109,6 +109,45 @@ def ai_available() -> bool:
         return False
 
 
+def ollama_generate(prompt: str, timeout: float = 90.0, temperature: float = 0.7) -> str | None:
+    """Call the local Gemma model via Ollama. Returns the raw text or None.
+
+    Shared by the caption generator and the AI director. Purely local — the
+    only network call is to the user's own Ollama server.
+    """
+    payload = json.dumps(
+        {
+            "model": OLLAMA_MODEL,
+            "prompt": prompt,
+            "stream": False,
+            "options": {"temperature": temperature},
+        }
+    ).encode("utf-8")
+    try:
+        req = urllib.request.Request(
+            f"{OLLAMA_URL}/api/generate",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        return (data.get("response") or "").strip() or None
+    except Exception:
+        return None
+
+
+def extract_json(text: str) -> Any:
+    """Best-effort: pull the first JSON object/array out of a model response."""
+    for open_c, close_c in (("{", "}"), ("[", "]")):
+        start, end = text.find(open_c), text.rfind(close_c)
+        if start != -1 and end > start:
+            try:
+                return json.loads(text[start : end + 1])
+            except Exception:
+                continue
+    return None
+
+
 def generate_script_ai(analysis: dict[str, Any], stems: list[str], title: str = "") -> list[dict[str, Any]]:
     """Generate captions with a local Gemma model via Ollama.
 
@@ -134,27 +173,12 @@ def generate_script_ai(analysis: dict[str, Any], stems: list[str], title: str = 
         "No markdown, no commentary.\n\n"
         f"Facts:\n{json.dumps(facts, indent=2)}"
     )
-    payload = json.dumps(
-        {
-            "model": OLLAMA_MODEL,
-            "prompt": prompt,
-            "stream": False,
-            "options": {"temperature": 0.8},
-        }
-    ).encode("utf-8")
+    text = ollama_generate(prompt, temperature=0.8)
     try:
-        req = urllib.request.Request(
-            f"{OLLAMA_URL}/api/generate",
-            data=payload,
-            headers={"Content-Type": "application/json"},
-        )
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        text = (data.get("response") or "").strip()
-        # Be forgiving: extract the first JSON array in the response.
-        start_idx, end_idx = text.find("["), text.rfind("]")
-        lines = json.loads(text[start_idx : end_idx + 1]) if start_idx != -1 else []
-        lines = [str(x).strip() for x in lines if str(x).strip()][:6]
+        if not text:
+            raise ValueError("no AI response")
+        parsed = extract_json(text)
+        lines = [str(x).strip() for x in (parsed or []) if str(x).strip()][:6]
         if not lines:
             raise ValueError("empty AI caption list")
     except Exception:

@@ -134,3 +134,13 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .stub-badge { display: inline-block; background: #3a2410; color: var(--warn); border: 1px solid #5a4520; border-radius: 20px; padding: 4px 12px; font-size: 12px; font-weight: 700; margin-bottom: 12px; }
 code { background: var(--panel2); padding: 2px 6px; border-radius: 5px; }
+
+/* AI director */
+.ai-director { border-color: #3a2a5a; background: linear-gradient(180deg, #1a1430, var(--panel)); }
+.ai-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.plan { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
+.plan-engine { font-size: 13px; color: var(--accent2); margin-bottom: 6px; }
+.plan-expl { margin: 4px 0 10px; }
+.plan-notes { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+.plan-notes li { margin: 3px 0; }
+.ai-cap-note { background: #1c1030; border: 1px solid #3a2a5a; color: #d9c6ff; padding: 8px 12px; border-radius: 8px; font-size: 13px; margin: 8px 0; }

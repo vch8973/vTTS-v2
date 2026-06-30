@@ -12,6 +12,8 @@ export default function ProjectPage() {
   const [project, setProject] = useState(null);
   const [status, setStatus] = useState(null);
   const [error, setError] = useState("");
+  const [plan, setPlan] = useState(null);
+  const [planning, setPlanning] = useState(false);
   const pollRef = useRef(null);
 
   async function refresh() {
@@ -67,6 +69,19 @@ export default function ProjectPage() {
     }
   }
 
+  async function onAutoPlan() {
+    setError("");
+    setPlanning(true);
+    try {
+      const p = await api.autoplan(id, { clip_length: 30, use_ai: true });
+      setPlan(p);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setPlanning(false);
+    }
+  }
+
   if (!project) return <div className="page">Loading…</div>;
 
   const busy = status && BUSY_STATES.includes(status.status);
@@ -109,10 +124,40 @@ export default function ProjectPage() {
             />
           </div>
           <AnalysisPanel analysis={analysis} />
+
+          <div className="card ai-director">
+            <div className="ai-head">
+              <h2>AI director</h2>
+              <button className="primary" onClick={onAutoPlan} disabled={planning || busy}>
+                {planning ? "Thinking…" : "✨ Auto-edit with AI"}
+              </button>
+            </div>
+            <p className="muted small">
+              Builds a full edit (style, hook timing, stems, captions) from the
+              analysis. Uses a local Gemma model if running, else a deterministic
+              planner — always free and offline.
+            </p>
+            {plan && (
+              <div className="plan">
+                <div className="plan-engine">
+                  Plan by <strong>{plan.engine === "ai" ? "local Gemma AI" : "heuristic director"}</strong>
+                </div>
+                {plan.explanation && <p className="plan-expl">{plan.explanation}</p>}
+                <ul className="plan-notes">
+                  {plan.notes.map((n, i) => <li key={i}>{n}</li>)}
+                </ul>
+                <p className="muted small">
+                  Applied below — review and tweak, then render.
+                </p>
+              </div>
+            )}
+          </div>
+
           <RenderControls
             analysis={analysis}
             onRender={onRender}
             disabled={busy}
+            plan={plan}
           />
         </>
       )}

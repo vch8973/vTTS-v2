@@ -58,6 +58,12 @@ class ProjectDetail(ProjectSummary):
     error: Optional[str] = None
 
 
+class CaptionCue(BaseModel):
+    start: float
+    end: float
+    text: str
+
+
 class RenderRequest(BaseModel):
     clip_length: int = Field(30, description="Clip length in seconds: 15, 30, or 60")
     start_time: float = Field(0.0, description="Where in the track to start the clip")
@@ -69,6 +75,31 @@ class RenderRequest(BaseModel):
     show_progress_bar: bool = True
     show_beat_marker: bool = True
     show_spectrum: bool = False
+    captions: Optional[list[CaptionCue]] = Field(
+        None, description="Explicit caption cues (e.g. from the AI director). "
+        "If omitted, captions are generated at render time.")
+
+
+class AutoPlanRequest(BaseModel):
+    clip_length: int = 30
+    use_ai: bool = True
+
+
+class EditPlan(BaseModel):
+    engine: str
+    style: VisualStyle
+    clip_length: int
+    start_time: float
+    stems: list[str]
+    audio_mode: AudioMode
+    show_spectrum: bool
+    show_beat_marker: bool = True
+    show_progress_bar: bool = True
+    include_captions: bool = True
+    title: str = ""
+    captions: list[CaptionCue] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
+    explanation: str = ""
 
 
 class LookupRequest(BaseModel):

@@ -64,6 +64,7 @@ stemtok-studio/
         stem_split.py      Demucs (+ band-split fallback)
         analyze.py         librosa analysis (+ stdlib fallback)
         captions.py        template + optional local Gemma captions
+        ai_director.py     AI/heuristic edit planner (style, hook, captions)
         web_lookup.py      tags + MusicBrainz/Wikipedia track info (best-effort)
         render_video.py    premium FFmpeg filtergraph + ASS subtitles (3D/bloom)
         project_store.py   SQLite persistence
@@ -195,6 +196,29 @@ auto-detects CUDA. CPU works fine too — it's just slower.
 
 ---
 
+## AI director (free, local, accurate)
+
+StemTok can let **AI plan the whole edit**, end to end — while staying accurate
+and free. The trick is the split of responsibilities:
+
+- **Accuracy comes from deterministic DSP.** All timings (BPM, beats, key,
+  section boundaries, the "hook" to clip, caption timing) come from the librosa
+  analysis. The AI is *never* allowed to invent a timestamp or a number.
+- **The AI makes the creative/structural calls.** A local **Gemma** model (via
+  Ollama) reads the analysis and decides the visual style, the title, and the
+  caption wording, returning a structured *edit plan* that's validated and
+  clamped against the real analysis before use.
+- **It works offline & free.** With no model available, a deterministic
+  heuristic director produces a solid plan on its own (style from genre/energy,
+  hook from the section map, section-timed captions).
+
+Use it from the project page with **"✨ Auto-edit with AI"** — it fills in every
+render control (style, start, stems, audio mode, spectrum, captions) and shows
+its reasoning, so you stay in the loop and can tweak before rendering. Or call
+`POST /api/projects/{id}/autoplan` directly. Enable the Gemma layer exactly like
+captions below (`STEMTOK_USE_AI=1` + `ollama pull gemma2:2b`); without it you get
+the heuristic director automatically.
+
 ## Local AI captions (optional, free)
 
 By default captions are generated from templates (instant, offline, no AI). You
@@ -223,6 +247,8 @@ to template captions — it never blocks rendering and never calls the cloud.
 | POST | `/api/projects` | Create a project from an uploaded file |
 | POST | `/api/projects/{id}/analyze` | Extract audio, split stems, analyze |
 | POST | `/api/projects/{id}/render` | Render the video |
+| POST | `/api/projects/{id}/autoplan` | AI director: build an edit plan from the analysis (`{clip_length, use_ai}`) |
+| GET  | `/api/ai/status` | Whether the local Gemma model is reachable |
 | POST | `/api/projects/{id}/lookup` | (Re)fetch public track info; optional `{title, artist}` override |
 | GET  | `/api/projects` | List projects (history) |
 | GET  | `/api/projects/{id}` | Project detail + analysis + exports |
@@ -245,6 +271,8 @@ Render options (`POST /render` body): `clip_length` (15/30/60), `start_time`,
 - Upload, FFmpeg audio extraction, Demucs stem separation (+ fallback)
 - Full librosa analysis (+ stdlib fallback) with the rich feature set above
 - Template caption/script generation (+ optional local Gemma)
+- AI director: a local-Gemma (or deterministic) planner that picks style, hook
+  timing, stems and writes section-timed captions — accurate (DSP-grounded) & free
 - Best-effort web lookup of public track info (tags → MusicBrainz/Wikipedia)
 - Premium FFmpeg filtergraph render with 3D depth: bloomed waveform, perspective
   reflection floor, glossy sphere orb, sweeping playhead, captions, progress bar,

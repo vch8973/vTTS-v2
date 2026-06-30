@@ -42,6 +42,15 @@ export const api = {
       body: JSON.stringify(opts),
     }).then(handle),
 
+  autoplan: (id, opts) =>
+    fetch(`${BASE}/projects/${id}/autoplan`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(opts),
+    }).then(handle),
+
+  aiStatus: () => fetch(`${BASE}/ai/status`).then(handle),
+
   tiktokSettings: () => fetch(`${BASE}/settings/tiktok`).then(handle),
   aiSettings: () => fetch(`${BASE}/settings/ai`).then(handle),
 
